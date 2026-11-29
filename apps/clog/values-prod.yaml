@@ -74,6 +74,9 @@ secretRefs:
     keys: [MINIO_ACCESS_KEY, MINIO_SECRET_KEY]
   - name: clog-smtp-credentials
     keys: [SMTP_USER, SMTP_PASSWORD]
+  # 2026-11-29: 가입 완료 Discord 알림 웹훅 (prod 만 — dev 는 미설정이라 알림 꺼짐)
+  - name: clog-discord-webhook
+    keys: [DISCORD_SIGNUP_WEBHOOK_URL]
 
 resources:
   limits:
