@@ -1,5 +1,5 @@
 image:
-  tag: "sha-23c50df"
+  tag: "sha-97e4147"
   pullPolicy: IfNotPresent
 
 # ⭐ Day 13 추가: Service 를 NodePort 로 변경
