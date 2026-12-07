@@ -248,3 +248,63 @@ tests:
               summary: "clog-backend 이 redis 에 연결 못 함 - prod"
               description: "2분 넘게 /health/ready 의 redis 확인 실패. redis 면 로그인·토큰 갱신·업로드 큐가 안 되고 피드 조회만 동작(ready=degraded), 워커는 재연결을 기다리는 중. database 면 Pod 가 NotReady(503)."
       - {eval_time: 8m, alertname: ClogDependencyDown, exp_alerts: []}
+
+  # ── ClogBackendNoReadyPods: available == 0 and spec > 0, for 2m ──
+  # 시리즈 라벨은 kube-state-metrics 실제 구성(job·instance 등)을 줄여 씀 — max by 로 접으므로 무관
+  # prod 2개 → t=2m 부터 0 (DB 무응답 등) → 4m 은 대기, 5m 발화 critical
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="prod",deployment="clog-prod"}'
+        values: '2 2 0x10'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="prod",deployment="clog-prod"}'
+        values: '2x12'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: ClogBackendNoReadyPods, exp_alerts: []}   # for 2m 대기
+      - eval_time: 5m
+        alertname: ClogBackendNoReadyPods
+        exp_alerts:
+          - exp_labels: {severity: critical, category: service, namespace: prod, deployment: clog-prod}
+            exp_annotations:
+              summary: "clog-backend Ready Pod 0개 - prod"
+              description: "2분 넘게 clog-prod 의 Ready Pod 가 없음(사용자 요청 전부 실패). DB 원인이면 ClogDependencyDown(database) 도 함께 울림. kubectl -n prod describe pod 로 readiness 실패 사유 확인."
+  # dev 는 warning, 회복하면 해제
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="dev",deployment="clog-dev"}'
+        values: '1 0 0 0 0 0 1x6'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="dev",deployment="clog-dev"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ClogBackendNoReadyPods
+        exp_alerts:
+          - exp_labels: {severity: warning, category: service, namespace: dev, deployment: clog-dev}
+            exp_annotations:
+              summary: "clog-backend Ready Pod 0개 - dev"
+              description: "2분 넘게 clog-dev 의 Ready Pod 가 없음(사용자 요청 전부 실패). DB 원인이면 ClogDependencyDown(database) 도 함께 울림. kubectl -n dev describe pod 로 readiness 실패 사유 확인."
+      - {eval_time: 8m, alertname: ClogBackendNoReadyPods, exp_alerts: []}
+  # 안 울림: 2개 중 1개만 NotReady / 의도적 scale 0 / 1분 순단 / 워커 Deployment 는 대상 아님
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="prod",deployment="clog-prod"}'
+        values: '2 1x10'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="prod",deployment="clog-prod"}'
+        values: '2x10'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="dev",deployment="clog-dev"}'
+        values: '1 0x10'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="dev",deployment="clog-dev"}'
+        values: '1 0x10'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="prod",deployment="clog-prod-worker"}'
+        values: '0x10'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="prod",deployment="clog-prod-worker"}'
+        values: '1x10'
+    alert_rule_test:
+      - {eval_time: 6m, alertname: ClogBackendNoReadyPods, exp_alerts: []}
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="prod",deployment="clog-prod"}'
+        values: '2 0 2x10'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="prod",deployment="clog-prod"}'
+        values: '2x12'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: ClogBackendNoReadyPods, exp_alerts: []}
