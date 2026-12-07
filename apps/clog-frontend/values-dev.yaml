@@ -1,5 +1,5 @@
 image:
-  tag: "sha-2e2d727"
+  tag: "sha-e973eab"
   pullPolicy: IfNotPresent
 
 service:
