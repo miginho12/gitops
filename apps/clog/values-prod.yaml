@@ -8,7 +8,7 @@
 replicaCount: 2
 
 image:
-  tag: "sha-ee04756"  # v1.1.1 (2026-12-01) — Redis 장애 시 degraded 모드(#21, 카오스 실험1 후속), 마이그레이션 없음. 이전 97e4147: v1.1.0
+  tag: "sha-2ca5f46"  # v1.2.0 (2026-12-07) — 워커 Redis 재시도(#23)·clog_dependency_up 게이지(#27, ClogDependencyDown 알림), 마이그레이션 없음. 이전 ee04756: v1.1.1
   pullPolicy: IfNotPresent
 
 # 내부 전용 NodePort (dev의 30080/30081과 겹치지 않게 30082)
