@@ -191,3 +191,60 @@ tests:
         values: '1048576000x20'
     alert_rule_test:
       - {eval_time: 10m, alertname: ClogWorkerHighMemory, exp_alerts: []}
+
+  # ── ClogDependencyDown: min by (namespace, dependency) == 0, for 2m ──
+  # prod Pod 2개 중 1개가 t=2m 부터 Redis 에 못 닿음 → 4m 에 발화, critical
+  - interval: 1m
+    input_series:
+      - series: 'clog_dependency_up{app="clog-backend",namespace="prod",pod="clog-prod-a",dependency="redis"}'
+        values: '1 1 0x10'
+      - series: 'clog_dependency_up{app="clog-backend",namespace="prod",pod="clog-prod-b",dependency="redis"}'
+        values: '1x12'
+      - series: 'clog_dependency_up{app="clog-backend",namespace="prod",pod="clog-prod-a",dependency="database"}'
+        values: '1x12'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: ClogDependencyDown, exp_alerts: []}   # for 2m 대기
+      - eval_time: 5m
+        alertname: ClogDependencyDown
+        exp_alerts:
+          - exp_labels: {severity: critical, category: service, namespace: prod, dependency: redis}
+            exp_annotations:
+              summary: "clog-backend 이 redis 에 연결 못 함 - prod"
+              description: "2분 넘게 /health/ready 의 redis 확인 실패. redis 면 로그인·토큰 갱신·업로드 큐가 안 되고 피드 조회만 동작(ready=degraded), 워커는 재연결을 기다리는 중. database 면 Pod 가 NotReady(503)."
+  # dev 는 warning (카오스 실험이 일상)
+  - interval: 1m
+    input_series:
+      - series: 'clog_dependency_up{app="clog-backend",namespace="dev",pod="clog-dev-a",dependency="redis"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ClogDependencyDown
+        exp_alerts:
+          - exp_labels: {severity: warning, category: service, namespace: dev, dependency: redis}
+            exp_annotations:
+              summary: "clog-backend 이 redis 에 연결 못 함 - dev"
+              description: "2분 넘게 /health/ready 의 redis 확인 실패. redis 면 로그인·토큰 갱신·업로드 큐가 안 되고 피드 조회만 동작(ready=degraded), 워커는 재연결을 기다리는 중. database 면 Pod 가 NotReady(503)."
+  # 1분 순단(Redis 재시작 등) 후 회복 → 안 울림, 정상 상태 → 안 울림
+  - interval: 1m
+    input_series:
+      - series: 'clog_dependency_up{app="clog-backend",namespace="prod",pod="clog-prod-a",dependency="redis"}'
+        values: '1 1 0 1x10'
+      - series: 'clog_dependency_up{app="clog-backend",namespace="prod",pod="clog-prod-a",dependency="database"}'
+        values: '1x12'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: ClogDependencyDown, exp_alerts: []}
+      - {eval_time: 6m, alertname: ClogDependencyDown, exp_alerts: []}
+  # 발화 후 회복하면 해제 (t=2~6m 단절 → 5m 발화, 7m 부터 정상)
+  - interval: 1m
+    input_series:
+      - series: 'clog_dependency_up{app="clog-backend",namespace="prod",pod="clog-prod-a",dependency="redis"}'
+        values: '1 1 0 0 0 0 0 1x6'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ClogDependencyDown
+        exp_alerts:
+          - exp_labels: {severity: critical, category: service, namespace: prod, dependency: redis}
+            exp_annotations:
+              summary: "clog-backend 이 redis 에 연결 못 함 - prod"
+              description: "2분 넘게 /health/ready 의 redis 확인 실패. redis 면 로그인·토큰 갱신·업로드 큐가 안 되고 피드 조회만 동작(ready=degraded), 워커는 재연결을 기다리는 중. database 면 Pod 가 NotReady(503)."
+      - {eval_time: 8m, alertname: ClogDependencyDown, exp_alerts: []}

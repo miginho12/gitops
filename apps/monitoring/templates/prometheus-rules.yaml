@@ -363,3 +363,20 @@ spec:
           annotations:
             summary: "clog-worker 메모리 사용량 90% 초과 - {{`{{ $labels.namespace }}`}}/{{`{{ $labels.pod }}`}}"
             description: "메모리 한도 근접(limit 대비 {{`{{ $value | humanizePercentage }}`}}), OOMKill 임박 가능성"
+
+        # 앱이 의존성(Redis·DB)에 닿지 못함 — /health/ready 의 확인 결과(clog_dependency_up, 10초마다 갱신).
+        # 2026-12-07 추가: 카오스 실험1·재실험2 에서 Redis 6.5분 단절 동안 알림 0건(탐지 공백).
+        # ready 는 Redis 장애 시 200 degraded 라 Pod 가 빠지지 않고, 워커는 재시도로 버티므로(clog-backend #23)
+        # 재시작·NotReady 기반 알림으로는 안 보인다. 앱이 겪는 상태라 NetworkPolicy 단절도 잡는다.
+        # min by: Pod 하나라도 못 닿으면(그 Pod 사용자는 영향). for 2m: 재시작·순단 무시, 몇 분 안에 알림.
+        # 심각도: prod critical, dev 는 카오스 실험이 일상이라 warning.
+        - alert: ClogDependencyDown
+          expr: |
+            min by (namespace, dependency) (clog_dependency_up{app="clog-backend"}) == 0
+          for: 2m
+          labels:
+            severity: '{{`{{ if eq $labels.namespace "prod" }}critical{{ else }}warning{{ end }}`}}'
+            category: service
+          annotations:
+            summary: "clog-backend 이 {{`{{ $labels.dependency }}`}} 에 연결 못 함 - {{`{{ $labels.namespace }}`}}"
+            description: "2분 넘게 /health/ready 의 {{`{{ $labels.dependency }}`}} 확인 실패. redis 면 로그인·토큰 갱신·업로드 큐가 안 되고 피드 조회만 동작(ready=degraded), 워커는 재연결을 기다리는 중. database 면 Pod 가 NotReady(503)."
