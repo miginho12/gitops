@@ -380,3 +380,21 @@ spec:
           annotations:
             summary: "clog-backend 이 {{`{{ $labels.dependency }}`}} 에 연결 못 함 - {{`{{ $labels.namespace }}`}}"
             description: "2분 넘게 /health/ready 의 {{`{{ $labels.dependency }}`}} 확인 실패. redis 면 로그인·토큰 갱신·업로드 큐가 안 되고 피드 조회만 동작(ready=degraded), 워커는 재연결을 기다리는 중. database 면 Pod 가 NotReady(503)."
+
+        # API Pod 가 하나도 Ready 가 아님 = 사용자 요청을 받을 곳이 없음(전면 장애) — 원인 무관 안전망.
+        # 2026-12-08 추가: DB 응답 없음(패킷 DROP)에서 readiness DB 확인이 끝나지 않아 clog_dependency_up 이
+        # 1 로 남던 공백(clog-backend #28 로 수정) 같은 "앱 지표가 실패를 못 남기는" 경우를 kube-state-metrics 로 덮는다.
+        # NotReady Pod 는 Service 에서 빠져 요청이 앱에 닿지 않으므로 ClogHighErrorRate 로도 안 보인다.
+        # spec_replicas > 0: 의도적으로 0 으로 줄인 경우(점검·카오스 scale-zero)는 제외. for 2m: 롤아웃·재시작 순단 무시.
+        - alert: ClogBackendNoReadyPods
+          expr: |
+            max by (namespace, deployment) (kube_deployment_status_replicas_available{namespace=~"dev|prod", deployment=~"clog-(dev|prod)"}) == 0
+            and on (namespace, deployment)
+            max by (namespace, deployment) (kube_deployment_spec_replicas{namespace=~"dev|prod", deployment=~"clog-(dev|prod)"}) > 0
+          for: 2m
+          labels:
+            severity: '{{`{{ if eq $labels.namespace "prod" }}critical{{ else }}warning{{ end }}`}}'
+            category: service
+          annotations:
+            summary: "clog-backend Ready Pod 0개 - {{`{{ $labels.namespace }}`}}"
+            description: "2분 넘게 {{`{{ $labels.deployment }}`}} 의 Ready Pod 가 없음(사용자 요청 전부 실패). DB 원인이면 ClogDependencyDown(database) 도 함께 울림. kubectl -n {{`{{ $labels.namespace }}`}} describe pod 로 readiness 실패 사유 확인."
